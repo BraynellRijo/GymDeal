@@ -1,0 +1,14 @@
+Comprobante de pago N.º {{ receipt_number }}
+
+Hola {{ member_name }}, recibimos tu pago en {{ gym_name }}. Gracias por entrenar con nosotros.
+
+Monto:          {{ amount|money(currency) }}
+Plan:           {{ plan_name }}
+Método de pago: {{ method }}
+{% if reference %}Referencia:     {{ reference }}
+{% endif %}Fecha de pago:  {{ paid_at|fecha_hora }}
+Vigente hasta:  {{ valid_until|fecha }} · 23:59
+
+Conserva este correo como comprobante de tu pago.
+
+Comprobante emitido por {{ gym_name }} mediante GymDeal.

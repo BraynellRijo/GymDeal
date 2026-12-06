@@ -1,0 +1,11 @@
+# Servicios de apoyo para desarrollo local.
+#   docker compose up -d mailhog
+# Bandeja de correos capturados: http://localhost:8025
+# Con SMTP_HOST=localhost, SMTP_PORT=1025 y SMTP_SECURITY=none en tu .env.
+
+services:
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # Interfaz web

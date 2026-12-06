@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>{% block title %}GymDeal{% endblock %}</title>
+  <style>
+    body { margin: 0; padding: 0; width: 100% !important; -webkit-text-size-adjust: 100%; }
+    table { border-collapse: collapse; }
+    a { color: #0f7b61; }
+    @media (max-width: 620px) {
+      .container { width: 100% !important; }
+      .px { padding-left: 24px !important; padding-right: 24px !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      body, .bg { background: #0b0f14 !important; }
+      .card { background: #141a22 !important; border-color: #232c39 !important; }
+      .ink { color: #f1f5f9 !important; }
+      .muted { color: #94a3b8 !important; }
+      .rule { border-color: #263041 !important; }
+      .btn { background: #f1f5f9 !important; }
+      .btn-link { color: #0f172a !important; }
+      .box { background: #0f141b !important; border-color: #263041 !important; }
+      .pill { background: #0f2a23 !important; color: #5fd3a8 !important; }
+      a, .link, .accent { color: #5fd3a8 !important; }
+      .btn-link { color: #0f172a !important; }
+    }
+  </style>
+</head>
+<body class="bg" style="margin:0;padding:0;background:#f4f5f7;">
+  {#- Texto de vista previa que muestran las bandejas de entrada. -#}
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">
+    {% block preheader %}{% endblock %}
+    &nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg" style="background:#f4f5f7;">
+    <tr>
+      <td align="center" style="padding:40px 16px;">
+
+        <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" class="container" style="width:560px;max-width:560px;">
+
+          <!-- Marca -->
+          <tr>
+            <td style="padding:0 4px 20px 4px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+              <span class="ink" style="font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#0f172a;">Gym<span class="accent" style="color:#0f7b61;">Deal</span></span>
+            </td>
+          </tr>
+
+          <!-- Tarjeta -->
+          <tr>
+            <td class="card px" style="background:#ffffff;border:1px solid #e8eaee;border-radius:14px;padding:40px 40px 36px 40px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;">
+              {% block content %}{% endblock %}
+            </td>
+          </tr>
+
+          <!-- Pie -->
+          <tr>
+            <td style="padding:22px 8px 0 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#8892a2;text-align:center;" class="muted">
+              {% block footer_note %}{% endblock %}<br>
+              GymDeal · Gestión simple para gimnasios
+            </td>
+          </tr>
+
+        </table>
+
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
