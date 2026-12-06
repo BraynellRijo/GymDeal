@@ -1,94 +1,54 @@
-"""Registro self-service, verificación de correo y reenvío (HU-01)."""
-import hashlib
-import secrets
-from datetime import timedelta
-
-from sqlalchemy import select, update
-from sqlalchemy.exc import IntegrityError
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
-from app.core.errors import AppError, conflict
-from app.core.mailer import send_email
-from app.core.security import hash_password
+from app.core.errors import AppError, unauthorized
+from app.core.security import create_access_token, verify_password
 from app.db.base import utcnow
-from app.modules.identity.models import ROLE_OWNER, EmailVerification, Gym, User
-from app.modules.identity.schemas import RegisterIn
+from app.db.session import get_db
+from app.modules.identity import service
+from app.modules.identity.models import User
+from app.modules.identity.schemas import (
+    LoginIn, MeOut, MessageOut, RegisterIn, RegisterOut, ResendIn, TokenOut, VerifyIn,
+)
+from app.tenancy.deps import current_user
 
-EMAIL_IN_USE = "Este correo ya está en uso."
+router = APIRouter(prefix="/auth", tags=["auth"])
 
-
-def _hash(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
-
-
-def _issue_token(db: Session, user: User) -> str:
-    """Crea un enlace nuevo (válido 24 h) e invalida los anteriores del usuario."""
-    now = utcnow()
-    db.execute(
-        update(EmailVerification)
-        .where(EmailVerification.user_id == user.id, EmailVerification.used_at.is_(None), EmailVerification.invalidated_at.is_(None))
-        .values(invalidated_at=now)
-    )
-    token = secrets.token_urlsafe(32)
-    s = get_settings()
-    db.add(EmailVerification(user_id=user.id, token_hash=_hash(token), expires_at=now + timedelta(hours=s.verification_hours)))
-    return token
+# Mensaje genérico: no revela si el correo existe (HU-01 escenario 10).
+_BAD_CREDENTIALS = "Correo o contraseña incorrectos."
 
 
-def _send_verification(user: User, token: str) -> bool:
-    link = f"{get_settings().frontend_url}/verificar?token={token}"
-    body = (
-        f"Hola {user.name},\n\n"
-        "Para activar tu cuenta de GymDeal confirma tu correo con este enlace:\n\n"
-        f"{link}\n\n"
-        f"El enlace vence en {get_settings().verification_hours} horas y solo se puede usar una vez.\n"
-        "Si no creaste esta cuenta, ignora este mensaje.\n"
-    )
-    return send_email(user.email, "Confirma tu cuenta de GymDeal", body)
+@router.post("/register", response_model=RegisterOut, status_code=201)
+def register(data: RegisterIn, db: Session = Depends(get_db)):
+    user = service.register(db, data)
+    return RegisterOut(email=user.email, message="Cuenta creada. Revisa tu correo para confirmarla.")
 
 
-def register(db: Session, data: RegisterIn) -> User:
-    """Crea el gimnasio (tenant) y su usuario Dueño en una sola transacción."""
-    gym = Gym(name=data.gym_name, phone=data.phone)
-    user = User(gym=gym, name=data.full_name, email=data.email, role=ROLE_OWNER, password_hash=hash_password(data.password))
-    db.add_all([gym, user])
-    try:
-        db.flush()  # el índice único del correo es la defensa final contra registros simultáneos
-    except IntegrityError:
-        db.rollback()
-        raise conflict("EMAIL_IN_USE", EMAIL_IN_USE, {"email": EMAIL_IN_USE}) from None
-    token = _issue_token(db, user)
+@router.post("/verify-email", response_model=MessageOut)
+def verify_email(data: VerifyIn, db: Session = Depends(get_db)):
+    service.verify_email(db, data.token)
+    return MessageOut(message="Correo confirmado. Ya puedes iniciar sesión.")
+
+
+@router.post("/resend-verification", response_model=MessageOut)
+def resend_verification(data: ResendIn, db: Session = Depends(get_db)):
+    service.resend_verification(db, email=data.email, token=data.token)
+    return MessageOut(message="Si la cuenta está pendiente de confirmar, enviamos un nuevo enlace.")
+
+
+@router.post("/login", response_model=TokenOut)
+def login(data: LoginIn, db: Session = Depends(get_db)):
+    user = db.scalar(select(User).where(User.email == data.email))
+    if user is None or not user.is_active or not verify_password(data.password, user.password_hash):
+        raise unauthorized(_BAD_CREDENTIALS)
+    if not user.email_confirmed:  # solo se dice DESPUÉS de validar la contraseña, para no revelar cuentas
+        raise AppError(403, "EMAIL_NOT_CONFIRMED", "Debes confirmar tu correo antes de iniciar sesión.", extra={"email": user.email})
+    user.last_login_at = utcnow()
     db.commit()
-    _send_verification(user, token)  # si el correo falla, la cuenta existe y se puede reenviar
-    return user
+    return TokenOut(access_token=create_access_token(user_id=user.id, gym_id=user.gym_id, role=user.role))
 
 
-def verify_email(db: Session, token: str) -> None:
-    row = db.scalar(select(EmailVerification).where(EmailVerification.token_hash == _hash(token)))
-    if row is None:
-        raise AppError(400, "VERIFICATION_INVALID", "El enlace no es válido.")
-    if row.used_at is not None:
-        raise AppError(400, "VERIFICATION_USED", "Este enlace ya fue utilizado.")
-    if row.invalidated_at is not None:
-        raise AppError(400, "VERIFICATION_REPLACED", "Este enlace ya no sirve porque pediste uno nuevo. Usa el más reciente.")
-    if row.expires_at <= utcnow():
-        raise AppError(400, "VERIFICATION_EXPIRED", "El enlace venció. Pide uno nuevo.")
-    row.used_at = utcnow()
-    db.get(User, row.user_id).email_confirmed = True
-    db.commit()
-
-
-def resend_verification(db: Session, *, email: str | None, token: str | None) -> None:
-    """Silencioso a propósito: no revela si el correo existe. Solo actúa sobre cuentas sin confirmar."""
-    user = None
-    if email:
-        user = db.scalar(select(User).where(User.email == email))
-    elif token:
-        row = db.scalar(select(EmailVerification).where(EmailVerification.token_hash == _hash(token)))
-        user = db.get(User, row.user_id) if row else None
-    if user is None or user.email_confirmed or not user.is_active:
-        return
-    new_token = _issue_token(db, user)
-    db.commit()
-    _send_verification(user, new_token)
+@router.get("/me", response_model=MeOut)
+def me(user: User = Depends(current_user)):
+    return MeOut(id=user.id, name=user.name, email=user.email, role=user.role, gym_id=user.gym_id, gym_name=user.gym.name)
