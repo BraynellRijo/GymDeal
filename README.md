@@ -108,8 +108,8 @@ docker-compose.yml
 
 ## Levantar el proyecto en local
 
-1. Instala Python 3.12, Node.js 20.19 o posterior y PostgreSQL. Crea una base de datos para GymDeal.
-2. Copia `.env.example` a `.env` en la raíz. Configura `DATABASE_URL` y asigna a `SECRET_KEY` un valor aleatorio privado de al menos 32 bytes. Puedes generarlo con `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+1. Instala Python 3.12, Node.js 20.19 o posterior y Docker con Compose.
+2. Copia `.env.example` a `.env` en la raíz. Genera dos valores privados diferentes con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Usa el primero en `POSTGRES_PASSWORD` y en el marcador `REEMPLAZAR` de `DATABASE_URL`. Asigna el segundo a `SECRET_KEY`. Ejecuta `docker compose up -d --wait` para iniciar PostgreSQL y MailHog.
 3. Desde `backend/`, crea y activa un entorno virtual con Python 3.12. Ejecuta `python -m pip install -r requirements-dev.txt`, `alembic upgrade head` y `uvicorn app.main:app --reload`. Comprueba [GET /health](http://localhost:8000/health).
 4. Desde `frontend/`, ejecuta `npm ci` y `npm run dev`. Abre [la aplicación](http://localhost:5173). Vite reenvía `/api/` al backend definido por `API_URL`. Para servir el build, configura el mismo proxy y sirve `index.html` en las rutas del cliente.
 5. Para verificar cambios, ejecuta `ruff check .` y `pytest` en el backend. En el frontend ejecuta `npm run lint`, `npm test` y `npm run build`. El build genera el manifest y el service worker.
