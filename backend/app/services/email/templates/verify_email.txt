@@ -1,0 +1,13 @@
+Confirma tu correo
+
+Hola {{ owner_name }},
+
+Creaste la cuenta de {{ gym_name }} en GymDeal. Confirma tu correo para activarla:
+
+{{ verify_url }}
+
+El enlace vence en {{ expires_hours }} horas.
+
+Si no fuiste tú, ignora este mensaje.
+
+GymDeal · Gestión simple para gimnasios

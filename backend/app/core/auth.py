@@ -1,0 +1,30 @@
+from datetime import UTC, datetime, timedelta
+
+import jwt
+from pydantic import BaseModel, ConfigDict, Field
+
+from .config import get_settings
+
+
+class CurrentUser(BaseModel):
+    model_config = ConfigDict(frozen=True, str_strip_whitespace=True)
+    user_id: str = Field(min_length=1)
+    gym_id: str = Field(min_length=1)
+    rol: str = Field(min_length=1)
+
+
+def issue_token(user: CurrentUser) -> str:
+    settings = get_settings()
+    expiry = datetime.now(UTC) + timedelta(minutes=settings.token_expire_minutes)
+    return jwt.encode(
+        {**user.model_dump(), "exp": expiry}, settings.secret_key.get_secret_value(),
+        algorithm="HS256",
+    )
+
+
+def validate_token(token: str) -> CurrentUser:
+    payload = jwt.decode(
+        token, get_settings().secret_key.get_secret_value(), algorithms=["HS256"],
+        options={"require": ["user_id", "gym_id", "rol", "exp"]},
+    )
+    return CurrentUser.model_validate(payload)

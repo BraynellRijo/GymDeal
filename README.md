@@ -80,28 +80,41 @@ Las acciones prohibidas se ocultan en la interfaz y además el backend responde 
 | Autenticación | Token, con filtro base por `gym_id` |
 | Correo | SMTP de pruebas local (Mailtrap o MailHog) para verificación de cuenta y comprobantes |
 
+## Correos transaccionales
+
+La dependencia FastAPI `get_email_service` entrega la instancia SMTP de la aplicación. Cada método devuelve un `SendResult` con `ok` y, si falla, `error`.
+
+| Método | Contenido en HTML y texto |
+| --- | --- |
+| `send_verification` | Enlace a `/verificar-correo` con token y plazo de verificación. |
+| `send_payment_receipt` | Importe, plan, método, vigencia y referencia o banco cuando se proporciona `reference`. |
+
+Desde la raíz, ejecuta `docker compose up -d mailhog`. El ejemplo de configuración usa `localhost:1025` y `SMTP_SECURITY=none`. La bandeja local está en [MailHog](http://localhost:8025). Desde `backend/`, `python -m scripts.preview_emails` genera los dos diseños en `email_previews/`.
+
 ## Estructura del repositorio
 
+```text
+backend/
+  app/{api,core,models,repositories,services/email}
+  migrations/versions/
+  scripts/
+  tests/
+frontend/
+  public/
+  src/
+.github/workflows/ci.yml
+docker-compose.yml
 ```
-gymdeal/
-├── backend/    # API en Python
-├── frontend/   # PWA en React
-└── .github/    # Plantilla de Pull Request
-```
-
-`backend/` y `frontend/` se agregan cuando se inicializa el código base; hoy el repositorio contiene solo la documentación.
 
 ## Levantar el proyecto en local
 
-**Requisitos:** Python, Node.js, PostgreSQL y un servidor SMTP de pruebas (MailHog o Mailtrap).
+1. Instala Python 3.12, Node.js 20.19 o posterior y Docker con Compose.
+2. Copia `.env.example` a `.env` en la raíz. Genera dos valores privados diferentes con `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Usa el primero en `POSTGRES_PASSWORD` y en el marcador `REEMPLAZAR` de `DATABASE_URL`. Asigna el segundo a `SECRET_KEY`. Ejecuta `docker compose up -d --wait` para iniciar PostgreSQL y MailHog.
+3. Desde `backend/`, crea y activa un entorno virtual con Python 3.12. Ejecuta `python -m pip install -r requirements-dev.txt`, `alembic upgrade head` y `uvicorn app.main:app --reload`. Comprueba [GET /health](http://localhost:8000/health).
+4. Desde `frontend/`, ejecuta `npm ci` y `npm run dev`. Abre [la aplicación](http://localhost:5173). Vite reenvía `/api/` al backend definido por `API_URL`. Para servir el build, configura el mismo proxy y sirve `index.html` en las rutas del cliente.
+5. Para verificar cambios, ejecuta `ruff check .` y `pytest` en el backend. En el frontend ejecuta `npm run lint`, `npm test` y `npm run build`. El build genera el manifest y el service worker.
 
-1. Clona el repositorio y entra a la carpeta.
-2. Copia `.env.example` a `.env` y completa tus valores. Las credenciales van solo en variables de entorno, nunca en el repositorio.
-3. Crea la base de datos local en PostgreSQL y ejecuta las migraciones del backend.
-4. Levanta la API y luego la PWA.
-5. Apunta el SMTP de pruebas para ver los correos capturados sin enviarlos a personas reales.
-
-Los comandos exactos de cada paso se agregan aquí cuando exista el código base.
+Los tokens de acceso incluyen `user_id`, `gym_id`, `rol` y caducidad. La dependencia `get_current_user` valida la firma y entrega la identidad al backend. El repositorio obtiene el filtro de gimnasio de esa identidad. Las rutas de inicio de sesión y verificación del frontend son vistas provisionales.
 
 ## Contribuir
 

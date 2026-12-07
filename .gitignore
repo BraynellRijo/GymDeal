@@ -28,3 +28,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Vistas previas locales
+email_previews/

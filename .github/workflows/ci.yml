@@ -1,0 +1,136 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Revisa higiene del repo y detecta qué partes del proyecto existen,
+  # para que el CI funcione desde el primer commit.
+  setup:
+    name: Verificación inicial
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.detect.outputs.backend }}
+      frontend: ${{ steps.detect.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detectar backend y frontend
+        id: detect
+        run: |
+          if [ -f backend/requirements.txt ]; then echo "backend=true" >> "$GITHUB_OUTPUT"; else echo "backend=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -f frontend/package.json ]; then echo "frontend=true" >> "$GITHUB_OUTPUT"; else echo "frontend=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Verificar que no se suban archivos .env
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$'; then
+            echo "::error::Hay archivos .env versionados. Las credenciales van solo en variables de entorno."
+            exit 1
+          fi
+
+  backend:
+    name: Backend (Python)
+    needs: setup
+    if: needs.setup.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: gymdeal
+          POSTGRES_PASSWORD: gymdeal
+          POSTGRES_DB: gymdeal_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gymdeal"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://gymdeal:gymdeal@localhost:5432/gymdeal_test
+      SECRET_KEY: clave-solo-para-ci
+      TOKEN_EXPIRE_MINUTES: "60"
+      SMTP_HOST: localhost
+      SMTP_PORT: "1025"
+      MAIL_FROM: no-reply@gymdeal.local
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          if [ -f requirements-dev.txt ]; then pip install -r requirements-dev.txt; fi
+          pip install ruff pytest
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Pruebas (pytest)
+        run: |
+          # El código 5 de pytest significa "no se encontraron pruebas": no es un fallo.
+          pytest || [ $? -eq 5 ]
+
+  frontend:
+    name: Frontend (React)
+    needs: setup
+    if: needs.setup.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint --if-present
+
+      - name: Pruebas
+        run: npm test --if-present -- --run
+
+      - name: Build
+        run: npm run build --if-present
+
+  # Punto único para exigir en la protección de ramas.
+  ci-ok:
+    name: CI OK
+    needs: [setup, backend, frontend]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluar resultado
+        run: |
+          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ] || [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "::error::Algún job del CI falló."
+            exit 1
+          fi
+          echo "Todo en orden."
