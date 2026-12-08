@@ -152,6 +152,15 @@ def test_reception_lifecycle_password_and_cross_gym_access(database):
                 "/api/staff", headers=owner, json={**data, "email": f"desk{index}@example.com"}
             )
             assert response.status_code == (201 if index == 2 else 409)
+        reactivated_login = client.post(
+            "/api/auth/login",
+            json={"email": data["email"], "password": "NuevaClave123"},
+        )
+        assert reactivated_login.status_code == 200
+        reactivated = {
+            "Authorization": "Bearer " + reactivated_login.json()["access_token"]
+        }
+        assert client.get("/api/members", headers=reactivated).status_code == 200
         self_id = client.get("/api/auth/me", headers=owner).json()["id"]
         assert (
             client.patch(
