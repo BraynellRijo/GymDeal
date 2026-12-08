@@ -31,3 +31,6 @@ Thumbs.db
 
 # Vistas previas locales
 email_previews/
+
+# Evidencia local del navegador
+.playwright-mcp/

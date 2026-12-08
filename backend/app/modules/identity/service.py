@@ -25,6 +25,7 @@ def _hash(token: str) -> str:
 
 def _issue_token(db: Session, user: User) -> str:
     """Crea un enlace nuevo (válido 24 h) e invalida los anteriores del usuario."""
+    db.scalar(select(User).where(User.id == user.id).with_for_update())
     now = utcnow()
     db.execute(
         update(EmailVerification)
@@ -85,6 +86,8 @@ def verify_email(db: Session, token: str) -> None:
     row = db.scalar(select(EmailVerification).where(EmailVerification.token_hash == _hash(token)))
     if row is None:
         raise AppError(400, "VERIFICATION_INVALID", "El enlace no es válido.")
+    user = db.scalar(select(User).where(User.id == row.user_id).with_for_update())
+    db.refresh(row)
     if row.used_at is not None:
         raise AppError(400, "VERIFICATION_USED", "Este enlace ya fue utilizado.")
     if row.invalidated_at is not None:
@@ -96,7 +99,7 @@ def verify_email(db: Session, token: str) -> None:
     if row.expires_at <= utcnow():
         raise AppError(400, "VERIFICATION_EXPIRED", "El enlace venció. Pide uno nuevo.")
     row.used_at = utcnow()
-    db.get(User, row.user_id).email_confirmed = True
+    user.email_confirmed = True
     db.commit()
 
 

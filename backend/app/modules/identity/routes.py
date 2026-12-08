@@ -76,7 +76,8 @@ def login(data: LoginIn, db: Annotated[Session, Depends(get_db)]):
     db.commit()
     return TokenOut(
         access_token=issue_token(
-            CurrentUser(user_id=str(user.id), gym_id=str(user.gym_id), rol=user.role)
+            CurrentUser(user_id=str(user.id), gym_id=str(user.gym_id), rol=user.role,
+                        session_version=user.session_version)
         )
     )
 
@@ -84,6 +85,7 @@ def login(data: LoginIn, db: Annotated[Session, Depends(get_db)]):
 @router.get("/me", response_model=MeOut)
 def me(user: Annotated[User, Depends(current_user)]):
     return MeOut(
+        must_change_password=user.must_change_password,
         id=user.id,
         name=user.name,
         email=user.email,

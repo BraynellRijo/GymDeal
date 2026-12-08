@@ -1,18 +1,13 @@
 import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-from uuid import uuid4
 
-import pytest
 from alembic import command
-from alembic.config import Config
 from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect
-from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.api.dependencies import get_email_service
-from app.core.config import get_settings
 from app.core.db import create_database_engine
 from app.main import create_app
 from app.services.email import EmailConfig, EmailService
@@ -20,38 +15,8 @@ from app.services.email import EmailConfig, EmailService
 BACKEND = Path(__file__).resolve().parents[1]
 
 
-@pytest.fixture
-def database(monkeypatch):
-    import os
-
-    engine = create_database_engine()
-    url = engine.url
-    engine.dispose()
-    test_url = os.getenv("TEST_DATABASE_URL") or url.set(database="gymdeal_test").render_as_string(
-        hide_password=False
-    )
-    monkeypatch.setenv("DATABASE_URL", test_url)
-    get_settings.cache_clear()
-    admin = create_database_engine()
-    schema = f"test_{uuid4().hex}"
-    try:
-        with admin.begin() as connection:
-            connection.execute(CreateSchema(schema))
-        isolated = admin.url.update_query_dict({"options": f"-csearch_path={schema}"})
-        monkeypatch.setenv("DATABASE_URL", isolated.render_as_string(hide_password=False))
-        get_settings.cache_clear()
-        config = Config(str(BACKEND / "alembic.ini"))
-        command.upgrade(config, "head")
-        yield config
-    finally:
-        with admin.begin() as connection:
-            connection.execute(DropSchema(schema, cascade=True, if_exists=True))
-        admin.dispose()
-        get_settings.cache_clear()
-
-
 def test_single_head_upgrade_downgrade_upgrade(database):
-    assert ScriptDirectory.from_config(database).get_heads() == ["0003"]
+    assert ScriptDirectory.from_config(database).get_heads() == ["0004"]
     engine = create_database_engine()
     try:
         expected = {"gyms", "users", "email_verifications", "members"}
@@ -123,3 +88,83 @@ def test_health_verification_login_and_member_isolation(database):
         assert client.get(path, headers=owner).status_code == 200
         assert client.get(path, headers=other).status_code == 404
         assert client.get("/api/members", headers=other).json() == {"items": [], "total": 0}
+
+
+def test_reception_lifecycle_password_and_cross_gym_access(database):
+    app = create_app()
+    sender = RecordingSender()
+    app.dependency_overrides[get_email_service] = lambda: EmailService(EmailConfig(), sender=sender)
+    with TestClient(app) as client:
+        owner = register_and_log_in(client, sender, "owner")
+        other = register_and_log_in(client, sender, "other")
+        data = {"name": "Recepción", "email": "desk@example.com", "temp_password": "Temporal123"}
+        created = client.post("/api/staff", json=data, headers=owner)
+        assert created.status_code == 201, created.text
+        staff_id = created.json()["id"]
+        login = client.post(
+            "/api/auth/login", json={"email": data["email"], "password": data["temp_password"]}
+        )
+        desk = {"Authorization": "Bearer " + login.json()["access_token"]}
+        assert client.get("/api/members", headers=desk).status_code == 403
+        assert client.get("/api/staff", headers=desk).status_code == 403
+        changed = client.post(
+            "/api/auth/change-password",
+            headers=desk,
+            json={"current_password": "Temporal123", "password": "NuevaClave123"},
+        )
+        assert changed.status_code == 200
+        assert client.get("/api/auth/me", headers=desk).status_code == 401
+        login = client.post(
+            "/api/auth/login", json={"email": data["email"], "password": "NuevaClave123"}
+        )
+        desk = {"Authorization": "Bearer " + login.json()["access_token"]}
+        assert client.get("/api/members", headers=desk).status_code == 200
+        created_member = client.post("/api/members", headers=desk, json={
+            "full_name": "José Pérez", "document": "001-0000000-0",
+            "email": "socio@example.com", "phone": "8095550111",
+        })
+        assert created_member.status_code == 201
+        found = client.get("/api/members", headers=desk, params={"q": "jose perez"}).json()
+        assert found["items"][0]["id"] == created_member.json()["id"]
+        assert client.get("/api/staff", headers=desk).status_code == 403
+        assert (
+            client.patch(
+                f"/api/staff/{staff_id}/active", headers=other, json={"active": False}
+            ).status_code
+            == 404
+        )
+        assert (
+            client.patch(
+                f"/api/staff/{staff_id}/active", headers=owner, json={"active": False}
+            ).status_code
+            == 200
+        )
+        assert client.get("/api/members", headers=desk).status_code == 401
+        assert (
+            client.patch(
+                f"/api/staff/{staff_id}/active", headers=owner, json={"active": True}
+            ).status_code
+            == 200
+        )
+        assert client.get("/api/members", headers=desk).status_code == 401
+        for index in (2, 3):
+            response = client.post(
+                "/api/staff", headers=owner, json={**data, "email": f"desk{index}@example.com"}
+            )
+            assert response.status_code == (201 if index == 2 else 409)
+        reactivated_login = client.post(
+            "/api/auth/login",
+            json={"email": data["email"], "password": "NuevaClave123"},
+        )
+        assert reactivated_login.status_code == 200
+        reactivated = {
+            "Authorization": "Bearer " + reactivated_login.json()["access_token"]
+        }
+        assert client.get("/api/members", headers=reactivated).status_code == 200
+        self_id = client.get("/api/auth/me", headers=owner).json()["id"]
+        assert (
+            client.patch(
+                f"/api/staff/{self_id}/active", headers=owner, json={"active": False}
+            ).status_code
+            == 403
+        )

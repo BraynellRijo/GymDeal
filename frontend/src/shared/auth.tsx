@@ -10,6 +10,7 @@ export interface Me {
   role: Role;
   gym_id: number;
   gym_name: string;
+  must_change_password: boolean;
 }
 
 interface AuthValue {
