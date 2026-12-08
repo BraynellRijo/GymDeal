@@ -26,6 +26,7 @@ export const tokenStore = {
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  idempotencyKey?: string;
   query?: Record<string, string | number | boolean | undefined | null>;
 }
 
@@ -48,6 +49,7 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
       headers: {
         ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}),
       },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });

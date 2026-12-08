@@ -1,6 +1,15 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, CreatedAtMixin, utcnow
@@ -28,6 +37,7 @@ class Gym(CreatedAtMixin, Base):
 class User(TenantMixin, CreatedAtMixin, Base):
     __tablename__ = "users"
     __table_args__ = (
+        UniqueConstraint("gym_id", "id"),
         CheckConstraint(f"role IN ('{ROLE_OWNER}', '{ROLE_RECEPTION}')", name="role"),
         # El correo (ya normalizado) es único en TODO el SaaS, no solo dentro de un gimnasio.
         Index("uq_users_email", "email", unique=True),

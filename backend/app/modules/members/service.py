@@ -3,6 +3,7 @@ import secrets
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.expression import ScalarSelect
 
 from app.core.errors import conflict
 from app.core.normalize import document_key, search_key
@@ -16,13 +17,29 @@ from app.modules.members.status import (
     membership_status,
     status_bounds,
 )
+from app.modules.payments.models import Payment
 
 # Sin 0/O ni 1/I/L: el código se dicta o se teclea en recepción y no debe confundirse.
 _CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 _CODE_LENGTH = 6
 
 
-def to_out(m: Member) -> MemberOut:
+def latest_plan_name() -> ScalarSelect:
+    return (
+        select(Payment.plan_name)
+        .where(
+            Payment.gym_id == Member.gym_id,
+            Payment.member_id == Member.id,
+            Payment.status == "VALIDO",
+        )
+        .order_by(Payment.paid_at.desc(), Payment.id.desc())
+        .limit(1)
+        .correlate(Member)
+        .scalar_subquery()
+    )
+
+
+def to_out(m: Member, plan_name: str | None = None) -> MemberOut:
     return MemberOut(
         id=m.id,
         full_name=m.full_name,
@@ -33,6 +50,7 @@ def to_out(m: Member) -> MemberOut:
         membership_expires_at=m.membership_expires_at,
         status=membership_status(m.membership_expires_at),
         days_remaining=days_remaining(m.membership_expires_at),
+        plan_name=plan_name,
         created_at=m.created_at,
     )
 
@@ -112,11 +130,11 @@ def search_members(
             }[status]
         )
     total = db.scalar(select(func.count()).select_from(Member).where(*conds)) or 0
-    rows = db.scalars(
-        select(Member)
+    rows = db.execute(
+        select(Member, latest_plan_name())
         .where(*conds)
         .order_by(Member.search_name, Member.id)
         .limit(limit)
         .offset(offset)
     )
-    return MemberList(items=[to_out(m) for m in rows], total=total)
+    return MemberList(items=[to_out(m, plan_name) for m, plan_name in rows], total=total)

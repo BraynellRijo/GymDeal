@@ -5,6 +5,7 @@ import { EmptyState } from '../shared/ui.tsx';
 import { homeModule } from '../modules/home/index.tsx';
 import { identityModule } from '../modules/identity/index.tsx';
 import { membersModule } from '../modules/members/index.tsx';
+import { paymentsModule } from '../modules/payments/index.tsx';
 import { ChangePasswordPage } from '../modules/identity/ChangePasswordPage.tsx';
 import { AppShell } from './AppShell.tsx';
 
@@ -12,7 +13,7 @@ import { AppShell } from './AppShell.tsx';
  * Módulos del cliente, en orden del menú. Cada módulo agrega el suyo aquí (una línea)
  * y no toca nada más: así el equipo no se pisa los cambios.
  */
-const modules: ClientModule[] = [homeModule, membersModule, identityModule];
+const modules: ClientModule[] = [homeModule, membersModule, paymentsModule, identityModule];
 
 const pick = <K extends keyof ClientModule>(key: K) => modules.flatMap((m) => (m[key] as never[] | undefined) ?? []);
 

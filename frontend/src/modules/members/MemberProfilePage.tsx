@@ -24,7 +24,9 @@ export function MemberProfilePage() {
         <Link to="/socios" className="link-back">
           ← Volver a socios
         </Link>
-        <PageHeader title={member.full_name} subtitle={<LightBadge status={member.status} />} />
+        <PageHeader title={member.full_name} subtitle={<LightBadge status={member.status} />} actions={
+          <Link className="btn btn-primary" to={`/pagos?socio=${member.id}`}>Registrar pago</Link>
+        } />
       </div>
       <div className="cards-2">
         <div className="code-card">

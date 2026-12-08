@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, Index, String
+from sqlalchemy import DateTime, Index, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, CreatedAtMixin
@@ -10,6 +10,7 @@ from app.tenancy.mixin import TenantMixin
 class Member(TenantMixin, CreatedAtMixin, Base):
     __tablename__ = "members"
     __table_args__ = (
+        UniqueConstraint("gym_id", "id"),
         # Documento único por gimnasio (comparado sin espacios ni guiones) y código único por
         # gimnasio.
         Index("uq_members_gym_document", "gym_id", "document_key", unique=True),
