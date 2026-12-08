@@ -126,3 +126,13 @@ Las entidades de ambos módulos comparten una base declarativa y una cadena de A
 ## Contribuir
 
 Ramas, commits y Pull Requests están descritos en [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Personal de recepción
+
+El dueño administra las cuentas en `/personal`. Cada gimnasio admite dos recepcionistas activos. Una cuenta nueva exige cambiar la contraseña temporal antes de acceder al directorio de socios. El cambio cierra la sesión y permite entrar con la contraseña nueva.
+
+Desactivar una cuenta revoca las sesiones existentes. Reactivarla permite un nuevo inicio de sesión. Las cuentas conservan su identificador y nombre para mantener las referencias históricas.
+
+La migración `0004` agrega el indicador de cambio de contraseña y la versión de sesión. Ejecuta `alembic upgrade head` antes de iniciar la API tras actualizar el código.
+
+Las pruebas PostgreSQL incluyen el recorrido registro, correo HTML, verificación, inicio de sesión del dueño, creación de recepción, cambio de contraseña temporal, alta de socio y búsqueda. También verifican concurrencia del límite de cuentas y consumo único del enlace.

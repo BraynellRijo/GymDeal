@@ -119,6 +119,13 @@ def test_reception_lifecycle_password_and_cross_gym_access(database):
         )
         desk = {"Authorization": "Bearer " + login.json()["access_token"]}
         assert client.get("/api/members", headers=desk).status_code == 200
+        created_member = client.post("/api/members", headers=desk, json={
+            "full_name": "José Pérez", "document": "001-0000000-0",
+            "email": "socio@example.com", "phone": "8095550111",
+        })
+        assert created_member.status_code == 201
+        found = client.get("/api/members", headers=desk, params={"q": "jose perez"}).json()
+        assert found["items"][0]["id"] == created_member.json()["id"]
         assert client.get("/api/staff", headers=desk).status_code == 403
         assert (
             client.patch(
