@@ -1,3 +1,3 @@
-from sqlalchemy import MetaData
+from app.models.base import Base
 
-metadata = MetaData()
+metadata = Base.metadata

@@ -1,0 +1,1 @@
+CREATE DATABASE gymdeal_test OWNER gymdeal;

@@ -95,13 +95,14 @@ Desde la raíz, ejecuta `docker compose up -d mailhog`. El ejemplo de configurac
 
 ```text
 backend/
-  app/{api,core,models,repositories,services/email}
+  app/{api,core,models,repositories,tenancy,services/email}
+  app/modules/{identity,members}
   migrations/versions/
   scripts/
   tests/
 frontend/
   public/
-  src/
+  src/{app,modules,shared}/
 .github/workflows/ci.yml
 docker-compose.yml
 ```
@@ -114,7 +115,13 @@ docker-compose.yml
 4. Desde `frontend/`, ejecuta `npm ci` y `npm run dev`. Abre [la aplicación](http://localhost:5173). Vite reenvía `/api/` al backend definido por `API_URL`. Para servir el build, configura el mismo proxy y sirve `index.html` en las rutas del cliente.
 5. Para verificar cambios, ejecuta `ruff check .` y `pytest` en el backend. En el frontend ejecuta `npm run lint`, `npm test` y `npm run build`. El build genera el manifest y el service worker.
 
-Los tokens de acceso incluyen `user_id`, `gym_id`, `rol` y caducidad. La dependencia `get_current_user` valida la firma y entrega la identidad al backend. El repositorio obtiene el filtro de gimnasio de esa identidad. Las rutas de inicio de sesión y verificación del frontend son vistas provisionales.
+Los tokens de acceso incluyen `user_id`, `gym_id`, `rol` y caducidad. La dependencia `get_current_user` valida la firma y entrega la identidad al backend. El repositorio obtiene el filtro de gimnasio de esa identidad. El módulo identity gestiona el registro, la verificación, el reenvío y el inicio de sesión. El módulo members usa una sesión vinculada al gimnasio para registrar y consultar socios. Las rutas de la API llevan el prefijo `/api`; `/health` también responde en la raíz.
+
+Abre `/registro`, registra el gimnasio y sigue el enlace que aparece en MailHog. Inicia sesión en `/login` para acceder al directorio de socios.
+
+Compose crea `gymdeal_test` al inicializar un volumen nuevo. Con un volumen existente, si la base de pruebas falta, ejecuta `docker compose exec postgres createdb -U gymdeal gymdeal_test`. Las pruebas de integración crean y eliminan su propio esquema dentro de esa base. Puedes indicar otra base de pruebas con `TEST_DATABASE_URL`.
+
+Las entidades de ambos módulos comparten una base declarativa y una cadena de Alembic. El correo usa la instancia SMTP creada en el arranque. El cliente compartido añade el token y conserva la sesión ante un 403.
 
 ## Contribuir
 
