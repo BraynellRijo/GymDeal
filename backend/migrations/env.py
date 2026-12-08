@@ -4,6 +4,7 @@ from app.core.db import create_database_engine
 from app.models import metadata
 from app.modules.identity import models as identity_models  # noqa: F401
 from app.modules.members import models as member_models  # noqa: F401
+from app.modules.payments import models as payment_models  # noqa: F401
 
 engine = create_database_engine()
 try:

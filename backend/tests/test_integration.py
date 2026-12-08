@@ -16,7 +16,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 
 
 def test_single_head_upgrade_downgrade_upgrade(database):
-    assert ScriptDirectory.from_config(database).get_heads() == ["0004"]
+    assert ScriptDirectory.from_config(database).get_heads() == ["0005"]
     engine = create_database_engine()
     try:
         expected = {"gyms", "users", "email_verifications", "members"}
