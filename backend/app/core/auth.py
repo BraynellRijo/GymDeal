@@ -25,6 +25,11 @@ def issue_token(user: CurrentUser) -> str:
 def validate_token(token: str) -> CurrentUser:
     payload = jwt.decode(
         token, get_settings().secret_key.get_secret_value(), algorithms=["HS256"],
-        options={"require": ["user_id", "gym_id", "rol", "exp"]},
+        options={"require": ["gym_id", "exp"]},
     )
+    # Las sesiones emitidas antes de la integración usaban sub y role.
+    if "sub" in payload and "user_id" not in payload and "role" in payload:
+        payload.update(user_id=payload["sub"], rol=payload["role"])
+        if type(payload["gym_id"]) is int:
+            payload["gym_id"] = str(payload["gym_id"])
     return CurrentUser.model_validate(payload)
