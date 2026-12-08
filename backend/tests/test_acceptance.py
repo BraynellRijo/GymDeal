@@ -244,3 +244,84 @@ def test_member_invalid_fields_do_not_persist(application, field, value):
     assert result.status_code == 422
     assert field in result.json()["error"]["fields"]
     assert client.get("/api/members", headers=owner).json()["total"] == 0
+
+
+@pytest.mark.parametrize("field", ["name", "email", "temp_password"])
+def test_staff_required_fields_are_rejected(application, field):
+    _, client, sender = application
+    owner = register_and_log_in(client, sender, "owner")
+    result = client.post(
+        "/api/staff",
+        headers=owner,
+        json={
+            **{"name": "Ana", "email": "desk@example.com", "temp_password": "Temporal123"},
+            field: "",
+        },
+    )
+    assert result.status_code == 422
+    assert field in result.json()["error"]["fields"]
+    assert client.get("/api/staff", headers=owner).json() == []
+
+
+def test_staff_duplicate_global_email_and_reception_mutations_denied(application):
+    _, client, sender = application
+    owner = register_and_log_in(client, sender, "owner")
+    register_and_log_in(client, sender, "other")
+    data = {"name": "Ana", "email": " Other@Example.com ", "temp_password": "Temporal123"}
+    assert client.post("/api/staff", headers=owner, json=data).status_code == 409
+    created = client.post("/api/staff", headers=owner, json={**data, "email": "desk@example.com"})
+    assert created.status_code == 201
+    login = client.post(
+        "/api/auth/login", json={"email": "desk@example.com", "password": "Temporal123"}
+    )
+    desk = {"Authorization": "Bearer " + login.json()["access_token"]}
+    assert (
+        client.post(
+            "/api/staff", headers=desk, json={**data, "email": "another@example.com"}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.patch(
+            f"/api/staff/{created.json()['id']}/active", headers=desk, json={"active": False}
+        ).status_code
+        == 403
+    )
+    assert len(client.get("/api/staff", headers=owner).json()) == 1
+
+
+def test_member_save_database_failure_rolls_back(application):
+    from sqlalchemy import text
+
+    app, client, sender = application
+    owner = register_and_log_in(client, sender, "owner")
+    engine = create_database_engine()
+    try:
+        with engine.begin() as db:
+            db.execute(
+                text("""
+                CREATE FUNCTION reject_member() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'fallo de guardado simulado'; END; $$;
+            """)
+            )
+            db.execute(
+                text("""
+                CREATE TRIGGER reject_member_insert BEFORE INSERT ON members
+                FOR EACH ROW EXECUTE FUNCTION reject_member();
+            """)
+            )
+        with TestClient(app, raise_server_exceptions=False) as failing:
+            result = failing.post(
+                "/api/members",
+                headers=owner,
+                json={
+                    "full_name": "Ana",
+                    "document": "123",
+                    "email": "ana@example.com",
+                    "phone": "8095550100",
+                },
+            )
+            assert result.status_code == 500
+        assert client.get("/api/members", headers=owner).json()["total"] == 0
+    finally:
+        engine.dispose()
