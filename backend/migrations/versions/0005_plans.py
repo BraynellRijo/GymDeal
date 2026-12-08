@@ -19,7 +19,8 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("gym_id", sa.Integer(), sa.ForeignKey("gyms.id"), nullable=False),
         sa.Column("name", sa.String(80), nullable=False),
-        # Nombre normalizado (sin mayusculas, acentos ni espacios extra) para validar que no se repita.
+        # Nombre normalizado (sin mayusculas, acentos ni espacios extra)
+        # para validar que no se repita.
         sa.Column("name_key", sa.String(80), nullable=False),
         # Precio en DOP. La duracion no se guarda: todos los planes duran 30 dias.
         sa.Column("price", sa.Numeric(12, 2), nullable=False),
