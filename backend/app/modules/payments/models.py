@@ -61,6 +61,7 @@ class Payment(TenantMixin, Base):
     __tablename__ = "payments"
     __table_args__ = (
         UniqueConstraint("gym_id", "idempotency_key"),
+        Index("ix_payments_gym_member_paid", "gym_id", "member_id", "paid_at", "id"),
         ForeignKeyConstraint(["gym_id", "user_id"], ["users.gym_id", "users.id"]),
         ForeignKeyConstraint(["gym_id", "member_id"], ["members.gym_id", "members.id"]),
         ForeignKeyConstraint(["gym_id", "plan_id"], ["plans.gym_id", "plans.id"]),

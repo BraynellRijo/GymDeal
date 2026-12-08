@@ -39,7 +39,10 @@ def upgrade():
     )
     op.create_index("ix_shifts_gym_id", "shifts", ["gym_id"])
     op.create_index(
-        "uq_shifts_open_user", "shifts", ["gym_id", "user_id"], unique=True,
+        "uq_shifts_open_user",
+        "shifts",
+        ["gym_id", "user_id"],
+        unique=True,
         postgresql_where=sa.text("closed_at IS NULL"),
     )
     op.create_table(
@@ -75,6 +78,9 @@ def upgrade():
         sa.CheckConstraint("receipt_status IN ('NO_ENVIADO', 'ENVIADO')", name="receipt_status"),
     )
     op.create_index("ix_payments_gym_id", "payments", ["gym_id"])
+    op.create_index(
+        "ix_payments_gym_member_paid", "payments", ["gym_id", "member_id", "paid_at", "id"]
+    )
 
 
 def downgrade():

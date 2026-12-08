@@ -20,6 +20,7 @@ def test_single_head_upgrade_downgrade_upgrade(database):
     engine = create_database_engine()
     try:
         expected = {"gyms", "users", "email_verifications", "members"}
+        expected.update({"plans", "shifts", "payments"})
         assert expected <= set(inspect(engine).get_table_names())
         command.downgrade(database, "base")
         assert expected.isdisjoint(inspect(engine).get_table_names())
