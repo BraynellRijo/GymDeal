@@ -325,3 +325,24 @@ def test_member_save_database_failure_rolls_back(application):
         assert client.get("/api/members", headers=owner).json()["total"] == 0
     finally:
         engine.dispose()
+
+
+def test_concurrent_password_changes_revoke_old_session(application):
+    app, client, sender = application
+    owner = register_and_log_in(client, sender, "owner")
+    data = {"name": "Ana", "email": "desk@example.com", "temp_password": "Temporal123"}
+    assert client.post("/api/staff", headers=owner, json=data).status_code == 201
+    login = client.post("/api/auth/login", json={"email": data["email"], "password": "Temporal123"})
+    desk = {"Authorization": "Bearer " + login.json()["access_token"]}
+
+    def change(index):
+        with TestClient(app) as parallel:
+            return parallel.post(
+                "/api/auth/change-password",
+                headers=desk,
+                json={"current_password": "Temporal123", "password": f"NuevaClave{index}123"},
+            ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(change, range(2))) == [200, 401]
+    assert client.get("/api/auth/me", headers=desk).status_code == 401

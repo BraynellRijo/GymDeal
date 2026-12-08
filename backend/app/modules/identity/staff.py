@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.errors import conflict, forbidden, not_found
+from app.core.errors import conflict, forbidden, not_found, unauthorized
 from app.core.security import hash_password, verify_password
 from app.modules.identity.models import ROLE_OWNER, ROLE_RECEPTION, Gym, User
 from app.modules.identity.schemas import ReceptionistIn
@@ -81,6 +81,15 @@ def set_active(db: Session, gym_id: int, user_id: int, active: bool) -> User:
 
 
 def change_password(db: Session, user: User, current_password: str, password: str) -> None:
+    expected_version = user.session_version
+    user = db.scalar(
+        select(User)
+        .where(User.id == user.id, User.gym_id == user.gym_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if not user.is_active or user.session_version != expected_version:
+        raise unauthorized("Tu sesión ya no es válida. Inicia sesión de nuevo.")
     if not verify_password(current_password, user.password_hash):
         raise forbidden("La contraseña actual no es correcta.")
     if verify_password(password, user.password_hash):
