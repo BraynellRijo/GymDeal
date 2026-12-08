@@ -14,6 +14,7 @@ class TokenOut(BaseModel):
 
 
 class MeOut(BaseModel):
+    must_change_password: bool
     id: int
     name: str
     email: str
@@ -52,3 +53,27 @@ class ResendIn(BaseModel):
 
 class MessageOut(BaseModel):
     message: str
+
+class ReceptionistIn(BaseModel):
+    name: RequiredText = Field(max_length=120)
+    email: NormalizedEmail
+    temp_password: Password = Field(max_length=200)
+
+
+class StaffOut(BaseModel):
+    model_config = {"from_attributes": True}
+    id: int
+    name: str
+    email: str
+    role: str
+    is_active: bool
+    must_change_password: bool
+
+
+class ActiveIn(BaseModel):
+    active: bool
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=200)
+    password: Password = Field(max_length=200)

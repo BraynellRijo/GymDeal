@@ -5,6 +5,7 @@ import { EmptyState } from '../shared/ui.tsx';
 import { homeModule } from '../modules/home/index.tsx';
 import { identityModule } from '../modules/identity/index.tsx';
 import { membersModule } from '../modules/members/index.tsx';
+import { ChangePasswordPage } from '../modules/identity/ChangePasswordPage.tsx';
 import { AppShell } from './AppShell.tsx';
 
 /**
@@ -25,6 +26,7 @@ function RequireAuth() {
   const location = useLocation();
   if (loading) return <Splash />;
   if (!me) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  if (me.must_change_password) return <ChangePasswordPage />;
   return <AppShell nav={pick('nav')} />;
 }
 

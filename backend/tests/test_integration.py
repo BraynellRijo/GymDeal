@@ -51,7 +51,7 @@ def database(monkeypatch):
 
 
 def test_single_head_upgrade_downgrade_upgrade(database):
-    assert ScriptDirectory.from_config(database).get_heads() == ["0003"]
+    assert ScriptDirectory.from_config(database).get_heads() == ["0004"]
     engine = create_database_engine()
     try:
         expected = {"gyms", "users", "email_verifications", "members"}
@@ -123,3 +123,67 @@ def test_health_verification_login_and_member_isolation(database):
         assert client.get(path, headers=owner).status_code == 200
         assert client.get(path, headers=other).status_code == 404
         assert client.get("/api/members", headers=other).json() == {"items": [], "total": 0}
+
+
+def test_reception_lifecycle_password_and_cross_gym_access(database):
+    app = create_app()
+    sender = RecordingSender()
+    app.dependency_overrides[get_email_service] = lambda: EmailService(EmailConfig(), sender=sender)
+    with TestClient(app) as client:
+        owner = register_and_log_in(client, sender, "owner")
+        other = register_and_log_in(client, sender, "other")
+        data = {"name": "Recepción", "email": "desk@example.com", "temp_password": "Temporal123"}
+        created = client.post("/api/staff", json=data, headers=owner)
+        assert created.status_code == 201, created.text
+        staff_id = created.json()["id"]
+        login = client.post(
+            "/api/auth/login", json={"email": data["email"], "password": data["temp_password"]}
+        )
+        desk = {"Authorization": "Bearer " + login.json()["access_token"]}
+        assert client.get("/api/members", headers=desk).status_code == 403
+        assert client.get("/api/staff", headers=desk).status_code == 403
+        changed = client.post(
+            "/api/auth/change-password",
+            headers=desk,
+            json={"current_password": "Temporal123", "password": "NuevaClave123"},
+        )
+        assert changed.status_code == 200
+        assert client.get("/api/auth/me", headers=desk).status_code == 401
+        login = client.post(
+            "/api/auth/login", json={"email": data["email"], "password": "NuevaClave123"}
+        )
+        desk = {"Authorization": "Bearer " + login.json()["access_token"]}
+        assert client.get("/api/members", headers=desk).status_code == 200
+        assert client.get("/api/staff", headers=desk).status_code == 403
+        assert (
+            client.patch(
+                f"/api/staff/{staff_id}/active", headers=other, json={"active": False}
+            ).status_code
+            == 404
+        )
+        assert (
+            client.patch(
+                f"/api/staff/{staff_id}/active", headers=owner, json={"active": False}
+            ).status_code
+            == 200
+        )
+        assert client.get("/api/members", headers=desk).status_code == 401
+        assert (
+            client.patch(
+                f"/api/staff/{staff_id}/active", headers=owner, json={"active": True}
+            ).status_code
+            == 200
+        )
+        assert client.get("/api/members", headers=desk).status_code == 401
+        for index in (2, 3):
+            response = client.post(
+                "/api/staff", headers=owner, json={**data, "email": f"desk{index}@example.com"}
+            )
+            assert response.status_code == (201 if index == 2 else 409)
+        self_id = client.get("/api/auth/me", headers=owner).json()["id"]
+        assert (
+            client.patch(
+                f"/api/staff/{self_id}/active", headers=owner, json={"active": False}
+            ).status_code
+            == 403
+        )

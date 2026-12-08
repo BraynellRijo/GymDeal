@@ -36,13 +36,20 @@ def current_user(
     except (InvalidTokenError, ValidationError, ValueError, TypeError, OverflowError):
         raise unauthorized() from None
     user = db.scalar(select(User).where(User.id == user_id, User.gym_id == gym_id))
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.session_version != identity.session_version:
         raise unauthorized("Tu sesión ya no es válida. Inicia sesión de nuevo.")
     return user
 
 
 def get_current_user(user: Annotated[User, Depends(current_user)]) -> CurrentUser:
-    return CurrentUser(user_id=str(user.id), gym_id=str(user.gym_id), rol=user.role)
+    if user.must_change_password:
+        raise forbidden("Debes cambiar tu contraseña temporal antes de continuar.")
+    return CurrentUser(
+        user_id=str(user.id),
+        gym_id=str(user.gym_id),
+        rol=user.role,
+        session_version=user.session_version,
+    )
 
 
 def tenant_db(
